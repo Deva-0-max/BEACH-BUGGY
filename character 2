@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEVA - 3D Game Character</title>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+    overflow:hidden;
+    background:#07101c;
+    font-family:Arial,sans-serif;
+}
+
+canvas { display:block; }
+
+#hud {
+    position:fixed;
+    top:20px;
+    left:20px;
+    color:white;
+    background:rgba(0,0,0,.65);
+    padding:16px 22px;
+    border:1px solid #238cff;
+    border-radius:12px;
+    z-index:5;
+}
+
+#hud h2 {
+    color:#36a4ff;
+    letter-spacing:4px;
+}
+
+#hud p {
+    margin-top:8px;
+    font-size:12px;
+    color:#ddd;
+}
+
+#controls {
+    position:fixed;
+    bottom:20px;
+    left:50%;
+    transform:translateX(-50%);
+    color:white;
+    background:rgba(0,0,0,.65);
+    padding:12px 22px;
+    border-radius:12px;
+    font-size:13px;
+    text-align:center;
+}
+
+#loading {
+    position:fixed;
+    inset:0;
+    display:grid;
+    place-items:center;
+    background:#07101c;
+    color:white;
+    z-index:10;
+    font-size:20px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="loading">GENERATING DEVA...</div>
+
+<div id="hud">
+    <h2>DEVA</h2>
+    <p>CHARACTER LEVEL 01</p>
+    <p id="status">STATUS: IDLE</p>
+    <p>3D CHARACTER SYSTEM</p>
+</div>
+
+<div id="controls">
+    W A S D / ARROW KEYS : MOVE |
+    SHIFT : RUN |
+    SPACE : JUMP
+</div>
+
+<script type="module">
+
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+
+// ===================================
+// SCENE
+// ===================================
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x8fc8ed);
+scene.fog = new THREE.Fog(0x8fc8ed, 20, 75);
+
+const camera = new THREE.PerspectiveCamera(
+    65,
+    window.innerWidth/window.innerHeight,
+    0.1,
+    200
+);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias:true
+});
+
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+document.body.appendChild(renderer.domElement);
+
+// ===================================
+// LIGHTING
+// ===================================
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x52617c,2));
+
+const sun = new THREE.DirectionalLight(0xffffff,3);
+
+sun.position.set(-5,12,8);
+sun.castShadow = true;
+
+sun.shadow.mapSize.set(2048,2048);
+
+scene.add(sun);
+
+// ===================================
+// MATERIALS
+// ===================================
+
+const black = new THREE.MeshStandardMaterial({
+    color:0x101018,
+    roughness:0.65
+});
+
+const hairMat = new THREE.MeshStandardMaterial({
+    color:0x09090d,
+    roughness:0.85
+});
+
+const skin = new THREE.MeshStandardMaterial({
+    color:0xb8794e,
+    roughness:0.8
+});
+
+const white = new THREE.MeshStandardMaterial({
+    color:0xf5f2eb,
+    roughness:0.65
+});
+
+const shoeMat = new THREE.MeshStandardMaterial({
+    color:0x08080c,
+    roughness:0.5
+});
+
+const glassMat = new THREE.MeshStandardMaterial({
+    color:0x121c2b,
+    metalness:0.5,
+    roughness:0.15
+});
+
+const blue = new THREE.MeshStandardMaterial({
+    color:0x168cff,
+    emissive:0x063c9c,
+    emissiveIntensity:0.5
+});
+
+// ===================================
+// HELPER
+// ===================================
+
+function box(parent,x,y,z,w,h,d,material) {
+
+    const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w,h,d),
+        material
+    );
+
+    mesh.position.set(x,y,z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    parent.add(mesh);
+
+    return mesh;
+}
+
+function sphere(parent,x,y,z,sx,sy,sz,material) {
+
+    const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1,24,20),
+        material
+    );
+
+    mesh.position.set(x,y,z);
+    mesh.scale.set(sx,sy,sz);
+
+    mesh.castShadow = true;
+
+    parent.add(mesh);
+
+    return mesh;
+}
+
+function cylinder(parent,x,y,z,r1,r2,h,material) {
+
+    const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(r1,r2,h,24),
+        material
+    );
+
+    mesh.position.set(x,y,z);
+    mesh.castShadow = true;
+
+    parent.add(mesh);
+
+    return mesh;
+}
+
+// ===================================
+// CHARACTER ROOT
+// ===================================
+
+const character = new THREE.Group();
+
+scene.add(character);
+
+// Main body
+const torso = new THREE.Group();
+torso.position.y = 1.25;
+character.add(torso);
+
+// Suit body
+const suit = new THREE.Mesh(
+    new THREE.BoxGeometry(.85,1.05,.42),
+    black
+);
+
+suit.castShadow = true;
+torso.add(suit);
+
+// White shirt
+box(torso,0,0.05,0.225,.30,.88,.035,white);
+
+// Shirt collar
+box(torso,-.105,.48,.23,.17,.16,.045,white)
+    .rotation.z = -.35;
+
+box(torso,.105,.48,.23,.17,.16,.045,white)
+    .rotation.z = .35;
+
+// Tie
+const tie = new THREE.Mesh(
+    new THREE.ConeGeometry(.075,.55,4),
+    black
+);
+
+tie.position.set(0,-.08,.27);
+tie.rotation.z = Math.PI;
+torso.add(tie);
+
+// Tie knot
+box(torso,0,.38,.27,.10,.12,.06,black);
+
+// Suit lapels
+const lapelL = box(torso,-.20,.27,.245,.18,.48,.055,black);
+lapelL.rotation.z = -.3;
+
+const lapelR = box(torso,.20,.27,.245,.18,.48,.055,black);
+lapelR.rotation.z = .3;
+
+// Suit buttons
+for(let i=0;i<2;i++) {
+    sphere(torso,0,-.15-i*.18,.225,.025,.025,.018,glassMat);
+}
+
+// ===================================
+// NECK
+// ===================================
+
+cylinder(character,0,1.88,0,.14,.14,.27,skin);
+
+// ===================================
+// HEAD
+// ===================================
+
+const head = new THREE.Group();
+
+head.position.set(0,2.35,0);
+
+character.add(head);
+
+// Face
+sphere(head,0,0,0,.39,.48,.34,skin);
+
+// Ears
+sphere(head,-.39,-.02,0,.09,.14,.09,skin);
+sphere(head,.39,-.02,0,.09,.14,.09,skin);
+
+// ===================================
+// HAIRSTYLE
+// ===================================
+
+// Hair cap
+sphere(head,0,.29,-.015,.42,.30,.38,hairMat);
+
+// Front hair
+sphere(head,0,.34,.23,.40,.24,.18,hairMat);
+
+// Side swept hairstyle
+for(let i=0;i<13;i++){
+
+    const x = (i-6)*.055;
+
+    const hair = sphere(
+        head,
+        x,
+        .38+Math.sin(i*.5)*.045,
+        .22-Math.abs(x)*.09,
+        .095,
+        .17,
+        .13,
+        hairMat
+    );
+
+    hair.rotation.z = -0.15;
+}
+
+// Side hair
+sphere(head,-.36,.03,-.01,.09,.25,.17,hairMat);
+sphere(head,.36,.03,-.01,.09,.25,.17,hairMat);
+
+// ===================================
+// EYES
+// ===================================
+
+for(const x of [-.15,.15]){
+
+    sphere(head,x,.06,.303,.075,.055,.035,white);
+
+    sphere(head,x,.06,.335,.036,.039,.023,black);
+
+    sphere(head,x-.01,.075,.35,.012,.013,.009,white);
+}
+
+// Eyebrows
+box(head,-.15,.17,.32,.15,.035,.035,hairMat)
+    .rotation.z = .08;
+
+box(head,.15,.17,.32,.15,.035,.035,hairMat)
+    .rotation.z = -.08;
+
+// Nose
+sphere(head,0,-.045,.35,.065,.09,.09,skin);
+
+// Mouth
+box(head,0,-.19,.323,.14,.018,.025,black);
+
+// ===================================
+// SPECTACLES
+// ===================================
+
+function makeGlassesFrame(x){
+
+    const frame = new THREE.Group();
+
+    const outer = new THREE.Mesh(
+        new THREE.BoxGeometry(.29,.20,.045),
+        glassMat
+    );
+
+    frame.add(outer);
+
+    const inner = new THREE.Mesh(
+        new THREE.BoxGeometry(.235,.145,.052),
+        black
+    );
+
+    inner.position.z=.025;
+    frame.add(inner);
+
+    const lens = new THREE.Mesh(
+        new THREE.BoxGeometry(.225,.135,.012),
+        new THREE.MeshPhysicalMaterial({
+            color:0x9bc9e7,
+            transparent:true,
+            opacity:.18,
+            roughness:.1
+        })
+    );
+
+    lens.position.z=.035;
+    frame.add(lens);
+
+    frame.position.set(x,.07,.35);
+
+    head.add(frame);
+}
+
+makeGlassesFrame(-.155);
+makeGlassesFrame(.155);
+
+// Glasses bridge
+box(head,0,.07,.39,.07,.035,.045,glassMat);
+
+// Glasses arms
+box(head,-.40,.08,.02,.06,.045,.36,glassMat);
+box(head,.40,.08,.02,.06,.045,.36,glassMat);
+
+// ===================================
+// ARMS
+// ===================================
+
+function createArm(side){
+
+    const pivot = new THREE.Group();
+
+    pivot.position.set(side*.53,1.68,0);
+
+    character.add(pivot);
+
+    // Upper arm
+    const upper = cylinder(
+        pivot,0,-.25,0,.115,.14,.52,black
+    );
+
+    // Elbow
+    sphere(pivot,0,-.52,0,.115,.12,.12,black);
+
+    // Forearm
+    cylinder(
+        pivot,0,-.75,0,.09,.105,.43,black
+    );
+
+    // White cuff
+    cylinder(
+        pivot,0,-.96,0,.095,.095,.09,white
+    );
+
+    // Hand
+    sphere(pivot,0,-1.12,.015,.105,.13,.09,skin);
+
+    return pivot;
+}
+
+const leftArm = createArm(-1);
+const rightArm = createArm(1);
+
+// ===================================
+// LEGS
+// ===================================
+
+function createLeg(side){
+
+    const pivot = new THREE.Group();
+
+    pivot.position.set(side*.23,.77,0);
+
+    character.add(pivot);
+
+    // Trouser leg
+    cylinder(
+        pivot,0,-.35,0,.16,.17,.68,black
+    );
+
+    // Shoe
+    const shoe = box(
+        pivot,0,-.78,.09,.27,.18,.42,shoeMat
+    );
+
+    shoe.rotation.x=0;
+
+    return pivot;
+}
+
+const leftLeg = createLeg(-1);
+const rightLeg = createLeg(1);
+
+// ===================================
+// GROUND
+// ===================================
+
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(200,200),
+    new THREE.MeshStandardMaterial({
+        color:0xd9c69c,
+        roughness:1
+    })
+);
+
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.13;
+ground.receiveShadow=true;
+
+scene.add(ground);
+
+// Decorative blue energy ring
+const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.5,.025,12,100),
+    blue
+);
+
+ring.rotation.x=Math.PI/2;
+ring.position.y=-.105;
+
+character.add(ring);
+
+// ===================================
+// MOVEMENT SYSTEM
+// ===================================
+
+const keys={};
+
+window.addEventListener('keydown',e=>{
+    keys[e.code]=true;
+});
+
+window.addEventListener('keyup',e=>{
+    keys[e.code]=false;
+});
+
+let velocityY=0;
+let jumping=false;
+let walkTime=0;
+
+const clock=new THREE.Clock();
+
+const status=document.getElementById('status');
+
+// ===================================
+// CAMERA
+// ===================================
+
+camera.position.set(0,3,-7);
+camera.lookAt(character.position);
+
+function updateCamera(){
+
+    const target = new THREE.Vector3(
+        character.position.x,
+        character.position.y+2,
+        character.position.z-6
+    );
+
+    camera.position.lerp(target,.07);
+
+    camera.lookAt(
+        character.position.x,
+        character.position.y+1.8,
+        character.position.z
+    );
+}
+
+// ===================================
+// ANIMATION
+// ===================================
+
+function animate(){
+
+    requestAnimationFrame(animate);
+
+    const delta=Math.min(clock.getDelta(),.04);
+
+    let forward=0;
+    let sideways=0;
+
+    if(keys['KeyW']||keys['ArrowUp']) forward++;
+    if(keys['KeyS']||keys['ArrowDown']) forward--;
+
+    if(keys['KeyA']||keys['ArrowLeft']) sideways--;
+    if(keys['KeyD']||keys['ArrowRight']) sideways++;
+
+    const moving=forward!==0||sideways!==0;
+
+    const running=keys['ShiftLeft']||keys['ShiftRight'];
+
+    const speed=running?7:3.5;
+
+    if(moving){
+
+        const direction=new THREE.Vector3(
+            sideways,
+            0,
+            forward
+        ).normalize();
+
+        character.position.x+=direction.x*speed*delta;
+        character.position.z+=direction.z*speed*delta;
+
+        const targetRotation=Math.atan2(
+            direction.x,
+            direction.z
+        );
+
+        character.rotation.y=THREE.MathUtils.damp(
+            character.rotation.y,
+            targetRotation,
+            9,
+            delta
+        );
+
+        walkTime+=delta*(running?14:9);
+
+        const swing=Math.sin(walkTime);
+
+        leftLeg.rotation.x=swing*.65;
+        rightLeg.rotation.x=-swing*.65;
+
+        leftArm.rotation.x=-swing*.55;
+        rightArm.rotation.x=swing*.55;
+
+        status.textContent=running?
+        'STATUS: RUNNING':'STATUS: WALKING';
+
+    }else{
+
+        leftLeg.rotation.x=THREE.MathUtils.damp(
+            leftLeg.rotation.x,0,10,delta
+        );
+
+        rightLeg.rotation.x=THREE.MathUtils.damp(
+            rightLeg.rotation.x,0,10,delta
+        );
+
+        leftArm.rotation.x=THREE.MathUtils.damp(
+            leftArm.rotation.x,0,10,delta
+        );
+
+        rightArm.rotation.x=THREE.MathUtils.damp(
+            rightArm.rotation.x,0,10,delta
+        );
+
+        status.textContent='STATUS: IDLE';
+    }
+
+    // Jump
+    if(keys['Space']&&!jumping){
+
+        velocityY=8;
+        jumping=true;
+
+        keys['Space']=false;
+    }
+
+    if(jumping){
+
+        character.position.y+=velocityY*delta;
+
+        velocityY-=20*delta;
+
+        if(character.position.y<=0){
+
+            character.position.y=0;
+            velocityY=0;
+            jumping=false;
+        }
+    }
+
+    // Subtle idle breathing
+    torso.position.y=1.25+Math.sin(clock.elapsedTime*2)*.015;
+
+    // Energy ring
+    ring.rotation.z+=delta*.5;
+
+    updateCamera();
+
+    renderer.render(scene,camera);
+}
+
+// ===================================
+// RESIZE
+// ===================================
+
+window.addEventListener('resize',()=>{
+
+    camera.aspect=window.innerWidth/window.innerHeight;
+
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(
+        window.innerWidth,
+        window.innerHeight
+    );
+
+});
+
+// START
+document.getElementById('loading').style.display='none';
+
+animate();
+
+</script>
+
+</body>
+</html>
